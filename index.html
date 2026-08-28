@@ -165,8 +165,13 @@
   </div>
 </div>
 
-<script>
-  const STORAGE_KEY = "shopping-list-items";
+<script type="module">
+  import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm";
+
+  const SUPABASE_URL = "https://nppoijsvmtsdbxdxcfkw.supabase.co";
+  const SUPABASE_KEY = "sb_publishable_IZX9BX_1pXRsNYaMVQu1Mw_OpLqxNo1";
+  const db = createClient(SUPABASE_URL, SUPABASE_KEY);
+
   const form = document.getElementById("addForm");
   const input = document.getElementById("itemInput");
   const list = document.getElementById("list");
@@ -174,18 +179,62 @@
   const count = document.getElementById("count");
   const clearDoneBtn = document.getElementById("clearDone");
 
-  let items = load();
+  let items = [];
 
-  function load() {
-    try {
-      return JSON.parse(localStorage.getItem(STORAGE_KEY)) || [];
-    } catch {
-      return [];
-    }
+  async function load() {
+    const { data, error } = await db
+      .from("shopping_items")
+      .select("id, name, done")
+      .order("created_at", { ascending: true });
+    if (error) return fail("목록을 불러오지 못했습니다", error);
+    items = data;
+    render();
   }
 
-  function save() {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(items));
+  async function addItem(name) {
+    const { data, error } = await db
+      .from("shopping_items")
+      .insert({ name, done: false })
+      .select("id, name, done")
+      .single();
+    if (error) return fail("추가하지 못했습니다", error);
+    items.push(data);
+    render();
+  }
+
+  async function setDone(item, done) {
+    const { error } = await db
+      .from("shopping_items")
+      .update({ done })
+      .eq("id", item.id);
+    if (error) return fail("변경하지 못했습니다", error);
+    item.done = done;
+    render();
+  }
+
+  async function removeItem(item) {
+    const { error } = await db
+      .from("shopping_items")
+      .delete()
+      .eq("id", item.id);
+    if (error) return fail("삭제하지 못했습니다", error);
+    items = items.filter(i => i.id !== item.id);
+    render();
+  }
+
+  async function clearDone() {
+    const { error } = await db
+      .from("shopping_items")
+      .delete()
+      .eq("done", true);
+    if (error) return fail("삭제하지 못했습니다", error);
+    items = items.filter(i => !i.done);
+    render();
+  }
+
+  function fail(message, error) {
+    console.error(error);
+    alert(message + ": " + error.message);
   }
 
   function render() {
@@ -199,11 +248,7 @@
       const checkbox = document.createElement("input");
       checkbox.type = "checkbox";
       checkbox.checked = item.done;
-      checkbox.addEventListener("change", () => {
-        item.done = checkbox.checked;
-        save();
-        render();
-      });
+      checkbox.addEventListener("change", () => setDone(item, checkbox.checked));
 
       const name = document.createElement("span");
       name.className = "name";
@@ -213,11 +258,7 @@
       del.className = "delete";
       del.textContent = "✕";
       del.title = "삭제";
-      del.addEventListener("click", () => {
-        items = items.filter(i => i.id !== item.id);
-        save();
-        render();
-      });
+      del.addEventListener("click", () => removeItem(item));
 
       li.append(checkbox, name, del);
       list.appendChild(li);
@@ -233,19 +274,13 @@
     e.preventDefault();
     const value = input.value.trim();
     if (!value) return;
-    items.push({ id: Date.now(), name: value, done: false });
     input.value = "";
-    save();
-    render();
+    addItem(value);
   });
 
-  clearDoneBtn.addEventListener("click", () => {
-    items = items.filter(i => !i.done);
-    save();
-    render();
-  });
+  clearDoneBtn.addEventListener("click", () => clearDone());
 
-  render();
+  load();
 </script>
 </body>
 </html>
