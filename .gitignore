@@ -1,0 +1,8 @@
+# Secrets — never commit
+.env
+.env.*
+!.env.example
+
+# Playwright MCP test artifacts
+.playwright-mcp/
+*.png
